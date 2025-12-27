@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>我的项目导航 - GitHub Pages Portal</title>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 Lucide 图标库 -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- 引入 Vue 3 -->
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0f172a;
+            color: #f8fafc;
+        }
+
+        .glass-card {
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .glass-card:hover {
+            transform: translateY(-5px);
+            background: rgba(30, 41, 59, 0.9);
+            border-color: rgba(99, 102, 241, 0.5);
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.3);
+        }
+
+        .modal-enter-active, .modal-leave-active {
+            transition: opacity 0.3s ease;
+        }
+        .modal-enter-from, .modal-leave-to {
+            opacity: 0;
+        }
+
+        /* 自定义滚动条 */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0f172a;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #475569;
+        }
+    </style>
+</head>
+<body>
+    <div id="app" class="min-h-screen p-6 md:p-12 lg:p-20">
+        <!-- 头部区域 -->
+        <header class="max-w-6xl mx-auto mb-12 flex flex-col md:flex-row md:items-center justify-between gap-6">
+            <div>
+                <h1 class="text-4xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-indigo-400 to-purple-400">
+                    项目导航门户
+                </h1>
+                <p class="text-slate-400 mt-2">管理并快速访问你的 GitHub Pages 托管页面</p>
+            </div>
+            <button @click="openModal()" class="flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-500 text-white px-6 py-3 rounded-xl font-medium transition-colors shadow-lg shadow-indigo-500/20">
+                <i data-lucide="plus-circle" class="w-5 h-5"></i>
+                新增项目
+            </button>
+        </header>
+
+        <!-- 项目网格 -->
+        <main class="max-w-6xl mx-auto grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+            <div v-for="item in projects" :key="item.id" class="glass-card rounded-2xl p-6 flex flex-col group">
+                <div class="flex items-start justify-between mb-4">
+                    <div class="w-12 h-12 rounded-xl bg-slate-800 flex items-center justify-center overflow-hidden border border-slate-700">
+                        <img :src="getFavicon(item.url)" class="w-8 h-8 object-contain" alt="icon" @error="handleIconError">
+                    </div>
+                    <div class="flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <button @click="openModal(item)" class="p-2 hover:bg-slate-700 rounded-lg text-slate-400 hover:text-indigo-400 transition-colors" title="编辑">
+                            <i data-lucide="edit-3" class="w-4 h-4"></i>
+                        </button>
+                        <button @click="deleteProject(item.id)" class="p-2 hover:bg-red-500/10 rounded-lg text-slate-400 hover:text-red-400 transition-colors" title="删除">
+                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                </div>
+                
+                <h3 class="text-xl font-semibold mb-2 group-hover:text-indigo-300 transition-colors">{{ item.title }}</h3>
+                <p class="text-slate-400 text-sm mb-6 flex-grow line-clamp-2">
+                    {{ item.description || '暂无描述，点击编辑添加。' }}
+                </p>
+
+                <a :href="item.url" target="_blank" class="flex items-center justify-center gap-2 w-full py-3 bg-slate-800 hover:bg-indigo-600 rounded-xl text-sm font-medium transition-all">
+                    访问站点
+                    <i data-lucide="external-link" class="w-4 h-4"></i>
+                </a>
+            </div>
+        </main>
+
+        <!-- 空状态提示 -->
+        <div v-if="projects.length === 0" class="text-center py-20">
+            <div class="inline-block p-4 rounded-full bg-slate-800 mb-4">
+                <i data-lucide="folder-open" class="w-12 h-12 text-slate-600"></i>
+            </div>
+            <p class="text-slate-500">还没有添加任何项目，点击上方按钮开始吧</p>
+        </div>
+
+        <!-- 弹窗组件 -->
+        <transition name="modal">
+            <div v-if="isModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+                <div class="bg-slate-900 border border-slate-700 w-full max-w-md rounded-2xl shadow-2xl overflow-hidden" @click.stop>
+                    <div class="p-6 border-b border-slate-800 flex justify-between items-center">
+                        <h2 class="text-xl font-bold">{{ isEditing ? '编辑项目' : '新增项目' }}</h2>
+                        <button @click="closeModal" class="text-slate-400 hover:text-white">
+                            <i data-lucide="x" class="w-6 h-6"></i>
+                        </button>
+                    </div>
+                    <form @submit.prevent="saveProject" class="p-6 space-y-4">
+                        <div>
+                            <label class="block text-sm font-medium text-slate-400 mb-1">项目名称</label>
+                            <input v-model="form.title" type="text" required placeholder="例如：StockAnalysis" 
+                                class="w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-indigo-500 outline-none transition-all">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-slate-400 mb-1">页面地址 (URL)</label>
+                            <input v-model="form.url" type="url" required placeholder="https://..." 
+                                class="w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-indigo-500 outline-none transition-all">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-slate-400 mb-1">简短描述</label>
+                            <textarea v-model="form.description" rows="3" placeholder="介绍一下这个项目的功能..." 
+                                class="w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-indigo-500 outline-none transition-all resize-none"></textarea>
+                        </div>
+                        <div class="flex gap-3 mt-8">
+                            <button type="button" @click="closeModal" class="flex-1 px-4 py-2.5 bg-slate-800 hover:bg-slate-700 rounded-lg transition-colors">取消</button>
+                            <button type="submit" class="flex-1 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 rounded-lg font-medium transition-colors">确认保存</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </transition>
+
+        <!-- 页脚 -->
+        <footer class="max-w-6xl mx-auto mt-20 pt-8 border-t border-slate-800 text-center text-slate-500 text-sm">
+            <p>© 2024 GitHub Pages Portal • Powered by 页面大师</p>
+        </footer>
+    </div>
+
+    <script>
+        const { createApp, ref, onMounted, nextTick } = Vue;
+
+        createApp({
+            setup() {
+                const projects = ref([]);
+                const isModalOpen = ref(false);
+                const isEditing = ref(false);
+                const currentId = ref(null);
+                const form = ref({
+                    title: '',
+                    url: '',
+                    description: ''
+                });
+
+                // 初始化默认数据
+                const defaultProjects = [
+                    { id: 1, title: 'StockAnalysis', url: 'https://master-psy.github.io/StockAnalysis/', description: '股票分析与市场洞察工具。' },
+                    { id: 2, title: 'Nexus-Tasks', url: 'https://master-psy.github.io/Nexus-Tasks/', description: '高效的任务协作与管理平台。' },
+                    { id: 3, title: 'MetaYangCheng', url: 'https://master-psy.github.io/metayangcheng/', description: '数字生命养成与互动模拟系统。' }
+                ];
+
+                const loadData = () => {
+                    const saved = localStorage.getItem('gh_nav_projects');
+                    if (saved) {
+                        projects.ref = JSON.parse(saved);
+                        projects.value = JSON.parse(saved);
+                    } else {
+                        projects.value = [...defaultProjects];
+                        saveToLocal();
+                    }
+                };
+
+                const saveToLocal = () => {
+                    localStorage.setItem('gh_nav_projects', JSON.stringify(projects.value));
+                };
+
+                const openModal = (project = null) => {
+                    if (project) {
+                        isEditing.value = true;
+                        currentId.value = project.id;
+                        form.value = { ...project };
+                    } else {
+                        isEditing.value = false;
+                        form.value = { title: '', url: '', description: '' };
+                    }
+                    isModalOpen.value = true;
+                    nextTick(() => lucide.createIcons());
+                };
+
+                const closeModal = () => {
+                    isModalOpen.value = false;
+                    form.value = { title: '', url: '', description: '' };
+                };
+
+                const saveProject = () => {
+                    if (isEditing.value) {
+                        const index = projects.value.findIndex(p => p.id === currentId.value);
+                        if (index !== -1) {
+                            projects.value[index] = { ...form.value, id: currentId.value };
+                        }
+                    } else {
+                        projects.value.push({
+                            ...form.value,
+                            id: Date.now()
+                        });
+                    }
+                    saveToLocal();
+                    closeModal();
+                    nextTick(() => lucide.createIcons());
+                };
+
+                const deleteProject = (id) => {
+                    if (confirm('确定要删除这个项目链接吗？')) {
+                        projects.value = projects.value.filter(p => p.id !== id);
+                        saveToLocal();
+                    }
+                };
+
+                const getFavicon = (url) => {
+                    try {
+                        const domain = new URL(url).hostname;
+                        return `https://www.google.com/s2/favicons?sz=128&domain=${domain}`;
+                    } catch (e) {
+                        return '';
+                    }
+                };
+
+                const handleIconError = (e) => {
+                    // 如果图标加载失败，显示默认占位符
+                    e.target.src = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23475569' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'%3E%3C/circle%3E%3Cline x1='2' y1='12' x2='22' y2='12'%3E%3C/line%3E%3Cpath d='M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z'%3E%3C/path%3E%3C/svg%3E";
+                };
+
+                onMounted(() => {
+                    loadData();
+                    lucide.createIcons();
+                });
+
+                return {
+                    projects, isModalOpen, isEditing, form,
+                    openModal, closeModal, saveProject, deleteProject, getFavicon, handleIconError
+                };
+            }
+        }).mount('#app');
+    </script>
+</body>
+</html>
