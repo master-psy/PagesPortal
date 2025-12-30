@@ -10,6 +10,9 @@
     <script src="https://unpkg.com/lucide@latest"></script>
     <!-- 引入 Vue 3 -->
     <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <!-- 引入 FontAwesome (用于加载动画等图标) -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
         
@@ -22,6 +25,7 @@
         .glass-card {
             background: rgba(30, 41, 59, 0.7);
             backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
             border: 1px solid rgba(255, 255, 255, 0.1);
             transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
         }
@@ -54,6 +58,17 @@
         ::-webkit-scrollbar-thumb:hover {
             background: #475569;
         }
+
+        /* 加载动画 */
+        .loader {
+            border: 2px solid rgba(255,255,255,0.1);
+            border-radius: 50%;
+            border-top: 2px solid #6366f1;
+            width: 16px;
+            height: 16px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
     </style>
 </head>
 <body>
@@ -64,23 +79,44 @@
                 <h1 class="text-4xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-indigo-400 to-purple-400">
                     项目导航门户
                 </h1>
-                <p class="text-slate-400 mt-2">管理并快速访问你的 GitHub Pages 托管页面</p>
+                <div class="flex items-center gap-3 mt-2">
+                    <p class="text-slate-400">管理并快速访问你的 GitHub Pages 托管页面</p>
+                    
+                    <!-- 状态指示器 -->
+                    <div v-if="firebaseStatus === 'online'" class="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-400">
+                        <div class="w-1.5 h-1.5 rounded-full bg-emerald-400"></div>
+                        已同步 (ID: {{ customUid }})
+                    </div>
+                    <div v-else-if="firebaseStatus === 'loading'" class="flex items-center gap-2 px-2 py-0.5 text-xs text-indigo-400">
+                        <div class="loader"></div> 连接中...
+                    </div>
+                    <div v-else class="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-slate-700/50 text-xs text-slate-400">
+                        <div class="w-1.5 h-1.5 rounded-full bg-slate-500"></div>
+                        本地模式
+                    </div>
+                </div>
             </div>
-            <button @click="openModal()" class="flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-500 text-white px-6 py-3 rounded-xl font-medium transition-colors shadow-lg shadow-indigo-500/20">
-                <i data-lucide="plus-circle" class="w-5 h-5"></i>
-                新增项目
-            </button>
+            
+            <div class="flex gap-3">
+                <button @click="openConfigModal()" class="flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-700 text-slate-300 px-4 py-3 rounded-xl font-medium transition-colors border border-slate-700" title="服务器设置">
+                    <i data-lucide="settings" class="w-5 h-5"></i>
+                </button>
+                <button @click="openProjectModal()" class="flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-500 text-white px-6 py-3 rounded-xl font-medium transition-colors shadow-lg shadow-indigo-500/20">
+                    <i data-lucide="plus-circle" class="w-5 h-5"></i>
+                    新增项目
+                </button>
+            </div>
         </header>
 
         <!-- 项目网格 -->
         <main class="max-w-6xl mx-auto grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-            <div v-for="item in projects" :key="item.id" class="glass-card rounded-2xl p-6 flex flex-col group">
+            <div v-for="item in projects" :key="item.id" class="glass-card rounded-2xl p-6 flex flex-col group relative">
                 <div class="flex items-start justify-between mb-4">
                     <div class="w-12 h-12 rounded-xl bg-slate-800 flex items-center justify-center overflow-hidden border border-slate-700">
                         <img :src="getFavicon(item.url)" class="w-8 h-8 object-contain" alt="icon" @error="handleIconError">
                     </div>
                     <div class="flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                        <button @click="openModal(item)" class="p-2 hover:bg-slate-700 rounded-lg text-slate-400 hover:text-indigo-400 transition-colors" title="编辑">
+                        <button @click="openProjectModal(item)" class="p-2 hover:bg-slate-700 rounded-lg text-slate-400 hover:text-indigo-400 transition-colors" title="编辑">
                             <i data-lucide="edit-3" class="w-4 h-4"></i>
                         </button>
                         <button @click="deleteProject(item.id)" class="p-2 hover:bg-red-500/10 rounded-lg text-slate-400 hover:text-red-400 transition-colors" title="删除">
@@ -106,16 +142,18 @@
             <div class="inline-block p-4 rounded-full bg-slate-800 mb-4">
                 <i data-lucide="folder-open" class="w-12 h-12 text-slate-600"></i>
             </div>
-            <p class="text-slate-500">还没有添加任何项目，点击上方按钮开始吧</p>
+            <p class="text-slate-500">
+                {{ firebaseStatus === 'online' ? '云端暂无数据，添加一个项目吧' : '本地暂无数据，添加项目或连接云端' }}
+            </p>
         </div>
 
-        <!-- 弹窗组件 -->
+        <!-- 项目编辑/新增弹窗 -->
         <transition name="modal">
-            <div v-if="isModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+            <div v-if="isProjectModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
                 <div class="bg-slate-900 border border-slate-700 w-full max-w-md rounded-2xl shadow-2xl overflow-hidden" @click.stop>
                     <div class="p-6 border-b border-slate-800 flex justify-between items-center">
                         <h2 class="text-xl font-bold">{{ isEditing ? '编辑项目' : '新增项目' }}</h2>
-                        <button @click="closeModal" class="text-slate-400 hover:text-white">
+                        <button @click="closeProjectModal" class="text-slate-400 hover:text-white">
                             <i data-lucide="x" class="w-6 h-6"></i>
                         </button>
                     </div>
@@ -123,23 +161,68 @@
                         <div>
                             <label class="block text-sm font-medium text-slate-400 mb-1">项目名称</label>
                             <input v-model="form.title" type="text" required placeholder="例如：StockAnalysis" 
-                                class="w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-indigo-500 outline-none transition-all">
+                                class="w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-indigo-500 outline-none transition-all text-white">
                         </div>
                         <div>
                             <label class="block text-sm font-medium text-slate-400 mb-1">页面地址 (URL)</label>
                             <input v-model="form.url" type="url" required placeholder="https://..." 
-                                class="w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-indigo-500 outline-none transition-all">
+                                class="w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-indigo-500 outline-none transition-all text-white">
                         </div>
                         <div>
                             <label class="block text-sm font-medium text-slate-400 mb-1">简短描述</label>
                             <textarea v-model="form.description" rows="3" placeholder="介绍一下这个项目的功能..." 
-                                class="w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-indigo-500 outline-none transition-all resize-none"></textarea>
+                                class="w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-indigo-500 outline-none transition-all resize-none text-white"></textarea>
                         </div>
                         <div class="flex gap-3 mt-8">
-                            <button type="button" @click="closeModal" class="flex-1 px-4 py-2.5 bg-slate-800 hover:bg-slate-700 rounded-lg transition-colors">取消</button>
-                            <button type="submit" class="flex-1 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 rounded-lg font-medium transition-colors">确认保存</button>
+                            <button type="button" @click="closeProjectModal" class="flex-1 px-4 py-2.5 bg-slate-800 hover:bg-slate-700 rounded-lg transition-colors text-slate-300">取消</button>
+                            <button type="submit" class="flex-1 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 rounded-lg font-medium transition-colors text-white" :disabled="isSaving">
+                                {{ isSaving ? '保存中...' : '确认保存' }}
+                            </button>
                         </div>
                     </form>
+                </div>
+            </div>
+        </transition>
+
+        <!-- 服务器配置弹窗 -->
+        <transition name="modal">
+            <div v-if="isConfigModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+                <div class="glass-card w-full max-w-lg p-6 rounded-2xl shadow-2xl border border-slate-600" @click.stop>
+                    <div class="flex justify-between items-center mb-4">
+                        <h2 class="text-xl font-bold text-white flex items-center gap-2">
+                            <i data-lucide="server" class="w-5 h-5 text-indigo-400"></i> 服务器配置
+                        </h2>
+                        <button @click="closeConfigModal" class="text-slate-400 hover:text-white">
+                            <i data-lucide="x" class="w-6 h-6"></i>
+                        </button>
+                    </div>
+                    
+                    <p class="text-sm text-slate-400 mb-6">
+                        配置 Firebase 以在多设备间同步您的项目列表。
+                    </p>
+                    
+                    <div class="space-y-4">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-300 uppercase mb-1">唯一身份 ID (UID)</label>
+                            <input v-model="configForm.uid" type="text" placeholder="例如: my-github-portfolio" 
+                                   class="w-full bg-slate-800 border border-slate-600 rounded-lg p-3 text-white focus:ring-2 focus:ring-indigo-500 outline-none">
+                            <p class="text-xs text-slate-500 mt-1">用于区分数据，建议使用复杂的自定义名称。</p>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-300 uppercase mb-1">Firebase Config (JSON)</label>
+                            <textarea v-model="configForm.json" rows="5" placeholder='{ "apiKey": "...", "projectId": "..." }'
+                                      class="w-full bg-slate-800 border border-slate-600 rounded-lg p-3 text-white font-mono text-xs focus:ring-2 focus:ring-indigo-500 outline-none"></textarea>
+                            <p class="text-xs text-slate-500 mt-1">请填入完整的 Firebase SDK 配置对象。</p>
+                        </div>
+                    </div>
+
+                    <div class="flex justify-end gap-3 mt-6">
+                        <button @click="closeConfigModal" class="px-4 py-2 text-slate-300 hover:text-white transition-colors">取消</button>
+                        <button @click="saveConfig" class="px-6 py-2 bg-indigo-600 text-white font-bold rounded-lg hover:bg-indigo-500 transition-colors shadow-lg shadow-indigo-500/20">
+                            保存并连接
+                        </button>
+                    </div>
                 </div>
             </div>
         </transition>
@@ -150,44 +233,181 @@
         </footer>
     </div>
 
+    <!-- Firebase SDK (ES Modules) -->
+    <script type="module">
+        import { initializeApp, getApps } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js';
+        import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
+        import { getFirestore, collection, addDoc, onSnapshot, deleteDoc, doc, updateDoc, setDoc } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
+
+        // 挂载到 window 以便 Vue 使用
+        window.firebaseModules = { 
+            initializeApp, getApps, getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged, 
+            getFirestore, collection, addDoc, onSnapshot, deleteDoc, doc, updateDoc, setDoc 
+        };
+        
+        // 通知 Vue SDK 已加载
+        window.dispatchEvent(new Event('firebase-ready'));
+    </script>
+
     <script>
-        const { createApp, ref, onMounted, nextTick } = Vue;
+        const { createApp, ref, onMounted, nextTick, reactive } = Vue;
 
         createApp({
             setup() {
+                // --- 状态定义 ---
                 const projects = ref([]);
-                const isModalOpen = ref(false);
+                const isProjectModalOpen = ref(false);
+                const isConfigModalOpen = ref(false);
                 const isEditing = ref(false);
+                const isSaving = ref(false);
                 const currentId = ref(null);
-                const form = ref({
-                    title: '',
-                    url: '',
-                    description: ''
+                const firebaseStatus = ref('local'); // local, loading, online
+                const customUid = ref('');
+                
+                // 表单数据
+                const form = ref({ title: '', url: '', description: '' });
+                const configForm = reactive({ json: '', uid: '' });
+
+                // Firebase 实例引用
+                let db = null;
+                let auth = null;
+                let unsubscribe = null;
+                const appId = 'project-portal-v1';
+
+                // --- 生命周期 ---
+                onMounted(() => {
+                    lucide.createIcons();
+                    
+                    // 预填充配置
+                    const savedConfig = localStorage.getItem('gh_nav_firebase_config');
+                    const savedUid = localStorage.getItem('gh_nav_custom_uid');
+                    
+                    if (savedConfig) configForm.json = savedConfig;
+                    if (savedUid) configForm.uid = savedUid;
+
+                    // 尝试连接（等待 Module 加载）
+                    if (window.firebaseModules) {
+                        initFirebase();
+                    } else {
+                        window.addEventListener('firebase-ready', initFirebase);
+                    }
+                    
+                    // 如果没有配置，加载本地数据
+                    if (!savedConfig) {
+                        loadLocalData();
+                    }
                 });
 
-                // 初始化默认数据
-                const defaultProjects = [
-                    { id: 1, title: 'StockAnalysis', url: 'https://master-psy.github.io/StockAnalysis/', description: '股票分析与市场洞察工具。' },
-                    { id: 2, title: 'Nexus-Tasks', url: 'https://master-psy.github.io/Nexus-Tasks/', description: '高效的任务协作与管理平台。' },
-                    { id: 3, title: 'MetaYangCheng', url: 'https://master-psy.github.io/metayangcheng/', description: '数字生命养成与互动模拟系统。' }
-                ];
+                // --- 核心逻辑：Firebase 连接 ---
+                const initFirebase = async () => {
+                    const savedConfig = localStorage.getItem('gh_nav_firebase_config');
+                    const savedUid = localStorage.getItem('gh_nav_custom_uid');
+                    
+                    // 检查是否有环境变量配置（Canvas 环境）
+                    let configToUse = savedConfig;
+                    if (!configToUse && typeof __firebase_config !== 'undefined') {
+                        configToUse = __firebase_config;
+                        // 如果是环境配置，生成一个临时的随机 UID 或使用默认
+                        if (!savedUid) {
+                            configForm.uid = 'portal-user-' + Math.floor(Math.random() * 10000);
+                            localStorage.setItem('gh_nav_custom_uid', configForm.uid);
+                        }
+                    }
 
-                const loadData = () => {
+                    if (!configToUse) {
+                        firebaseStatus.value = 'local';
+                        return;
+                    }
+
+                    firebaseStatus.value = 'loading';
+                    customUid.value = localStorage.getItem('gh_nav_custom_uid') || configForm.uid;
+
+                    try {
+                        const { initializeApp, getApps, getAuth, getFirestore, signInAnonymously, signInWithCustomToken, onAuthStateChanged, collection, onSnapshot } = window.firebaseModules;
+                        const config = JSON.parse(configToUse);
+                        
+                        // 初始化 App
+                        let app;
+                        if (getApps().length === 0) {
+                            app = initializeApp(config);
+                        } else {
+                            app = getApps()[0];
+                        }
+                        
+                        auth = getAuth(app);
+                        db = getFirestore(app);
+
+                        // 认证
+                        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                            await signInWithCustomToken(auth, __initial_auth_token);
+                        } else {
+                            await signInAnonymously(auth);
+                        }
+
+                        // 监听 Auth 状态并开启数据监听
+                        onAuthStateChanged(auth, (user) => {
+                            if (user) {
+                                firebaseStatus.value = 'online';
+                                setupRealtimeListener(collection, onSnapshot);
+                            } else {
+                                firebaseStatus.value = 'local';
+                                loadLocalData(); // 回退到本地
+                            }
+                        });
+
+                    } catch (e) {
+                        console.error("Firebase init error:", e);
+                        alert("连接失败，请检查配置格式。已切换回本地模式。");
+                        firebaseStatus.value = 'local';
+                        loadLocalData();
+                    }
+                };
+
+                // --- 核心逻辑：数据同步 ---
+                const setupRealtimeListener = (collection, onSnapshot) => {
+                    if (unsubscribe) unsubscribe();
+                    
+                    // 路径: artifacts/{appId}/users/{customUid}/projects
+                    const projectsRef = collection(db, 'artifacts', appId, 'users', customUid.value, 'projects');
+                    
+                    unsubscribe = onSnapshot(projectsRef, (snapshot) => {
+                        const cloudProjects = [];
+                        snapshot.forEach(doc => {
+                            cloudProjects.push({ id: doc.id, ...doc.data() });
+                        });
+                        // 按创建时间或名称排序，这里简单按添加顺序（如果数据里有 timestamp 更好）
+                        // 由于 ID 是我们手动生成的 timestamp string，可以直接排序
+                        cloudProjects.sort((a, b) => b.id - a.id); // 新的在前
+                        projects.value = cloudProjects;
+                        nextTick(() => lucide.createIcons());
+                    }, (error) => {
+                        console.error("Sync error:", error);
+                        firebaseStatus.value = 'local'; // 出错回退
+                    });
+                };
+
+                // --- 本地数据逻辑 ---
+                const loadLocalData = () => {
                     const saved = localStorage.getItem('gh_nav_projects');
                     if (saved) {
-                        projects.ref = JSON.parse(saved);
                         projects.value = JSON.parse(saved);
                     } else {
-                        projects.value = [...defaultProjects];
+                        // 默认示例数据
+                        projects.value = [
+                            { id: '1', title: 'StockAnalysis', url: 'https://master-psy.github.io/StockAnalysis/', description: '股票分析与市场洞察工具。' },
+                            { id: '2', title: 'Nexus-Tasks', url: 'https://master-psy.github.io/Nexus-Tasks/', description: '高效的任务协作与管理平台。' }
+                        ];
                         saveToLocal();
                     }
+                    nextTick(() => lucide.createIcons());
                 };
 
                 const saveToLocal = () => {
                     localStorage.setItem('gh_nav_projects', JSON.stringify(projects.value));
                 };
 
-                const openModal = (project = null) => {
+                // --- 交互逻辑 ---
+                const openProjectModal = (project = null) => {
                     if (project) {
                         isEditing.value = true;
                         currentId.value = project.id;
@@ -196,61 +416,107 @@
                         isEditing.value = false;
                         form.value = { title: '', url: '', description: '' };
                     }
-                    isModalOpen.value = true;
-                    nextTick(() => lucide.createIcons());
+                    isProjectModalOpen.value = true;
                 };
 
-                const closeModal = () => {
-                    isModalOpen.value = false;
+                const closeProjectModal = () => {
+                    isProjectModalOpen.value = false;
                     form.value = { title: '', url: '', description: '' };
+                    isSaving.value = false;
                 };
 
-                const saveProject = () => {
-                    if (isEditing.value) {
-                        const index = projects.value.findIndex(p => p.id === currentId.value);
-                        if (index !== -1) {
-                            projects.value[index] = { ...form.value, id: currentId.value };
+                // --- CRUD 操作 (双模适配) ---
+                const saveProject = async () => {
+                    isSaving.value = true;
+                    const newProject = { ...form.value };
+                    
+                    if (firebaseStatus.value === 'online' && db) {
+                        // 云端模式
+                        try {
+                            const { doc, setDoc, updateDoc, collection } = window.firebaseModules;
+                            const projectsRef = collection(db, 'artifacts', appId, 'users', customUid.value, 'projects');
+                            
+                            if (isEditing.value) {
+                                await updateDoc(doc(projectsRef, String(currentId.value)), newProject);
+                            } else {
+                                const newId = String(Date.now());
+                                await setDoc(doc(projectsRef, newId), { ...newProject, id: newId });
+                            }
+                        } catch (e) {
+                            console.error(e);
+                            alert("同步失败: " + e.message);
                         }
                     } else {
-                        projects.value.push({
-                            ...form.value,
-                            id: Date.now()
-                        });
+                        // 本地模式
+                        if (isEditing.value) {
+                            const index = projects.value.findIndex(p => p.id === currentId.value);
+                            if (index !== -1) projects.value[index] = { ...newProject, id: currentId.value };
+                        } else {
+                            projects.value.unshift({ ...newProject, id: String(Date.now()) });
+                        }
+                        saveToLocal();
                     }
-                    saveToLocal();
-                    closeModal();
+
+                    isSaving.value = false;
+                    closeProjectModal();
                     nextTick(() => lucide.createIcons());
                 };
 
-                const deleteProject = (id) => {
-                    if (confirm('确定要删除这个项目链接吗？')) {
+                const deleteProject = async (id) => {
+                    if (!confirm('确定要删除这个项目链接吗？')) return;
+
+                    if (firebaseStatus.value === 'online' && db) {
+                        try {
+                            const { doc, deleteDoc, collection } = window.firebaseModules;
+                            const projectsRef = collection(db, 'artifacts', appId, 'users', customUid.value, 'projects');
+                            await deleteDoc(doc(projectsRef, String(id)));
+                        } catch(e) {
+                            alert("删除失败");
+                        }
+                    } else {
                         projects.value = projects.value.filter(p => p.id !== id);
                         saveToLocal();
                     }
                 };
 
+                // --- 配置相关 ---
+                const openConfigModal = () => isConfigModalOpen.value = true;
+                const closeConfigModal = () => isConfigModalOpen.value = false;
+                
+                const saveConfig = () => {
+                    if (!configForm.json || !configForm.uid) {
+                        alert("请填写完整配置信息");
+                        return;
+                    }
+                    try {
+                        JSON.parse(configForm.json); // 校验格式
+                        localStorage.setItem('gh_nav_firebase_config', configForm.json);
+                        localStorage.setItem('gh_nav_custom_uid', configForm.uid);
+                        closeConfigModal();
+                        initFirebase(); // 重新初始化
+                    } catch (e) {
+                        alert("Config JSON 格式错误");
+                    }
+                };
+
+                // --- 工具函数 ---
                 const getFavicon = (url) => {
                     try {
                         const domain = new URL(url).hostname;
                         return `https://www.google.com/s2/favicons?sz=128&domain=${domain}`;
-                    } catch (e) {
-                        return '';
-                    }
+                    } catch (e) { return ''; }
                 };
 
                 const handleIconError = (e) => {
-                    // 如果图标加载失败，显示默认占位符
                     e.target.src = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23475569' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'%3E%3C/circle%3E%3Cline x1='2' y1='12' x2='22' y2='12'%3E%3C/line%3E%3Cpath d='M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z'%3E%3C/path%3E%3C/svg%3E";
                 };
 
-                onMounted(() => {
-                    loadData();
-                    lucide.createIcons();
-                });
-
                 return {
-                    projects, isModalOpen, isEditing, form,
-                    openModal, closeModal, saveProject, deleteProject, getFavicon, handleIconError
+                    projects, isProjectModalOpen, isConfigModalOpen, isEditing, isSaving, 
+                    form, configForm, firebaseStatus, customUid,
+                    openProjectModal, closeProjectModal, saveProject, deleteProject, 
+                    openConfigModal, closeConfigModal, saveConfig,
+                    getFavicon, handleIconError
                 };
             }
         }).mount('#app');
